@@ -539,6 +539,7 @@ class Trial:
                 )
             )
             self._is_agent_environment_stopped = True
+            self._agent_images_kept = keep_images and self.config.environment.delete
         except asyncio.CancelledError:
             self._is_agent_environment_stopped = True
             logger.warning(
@@ -555,6 +556,14 @@ class Trial:
 
     async def _cleanup_and_finalize(self) -> None:
         await self._stop_agent_environment()
+        if getattr(self, "_agent_images_kept", False):
+            # The pre-verification stop kept the agent image for a verifier built FROM it, and the stop above
+            # returns early on an environment already stopped, so --delete never reached it: every separate-mode
+            # trial left its task image behind (99 images, 57 GB after one MaxxBench oracle pass, 12-09).
+            remove = getattr(self._environment, "remove_built_image", None)
+            if remove is not None:
+                await asyncio.shield(remove())
+            self._agent_images_kept = False
 
         self.result.finished_at = datetime.now(timezone.utc)
         self.result.n_agent_steps = self.result.agent_step_count()

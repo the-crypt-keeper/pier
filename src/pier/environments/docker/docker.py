@@ -571,6 +571,27 @@ class DockerEnvironment(BaseEnvironment):
                 f"{switch_to} containers...') and try again."
             )
 
+    async def remove_built_image(self) -> None:
+        """Remove the image compose built for this session; never a prebuilt (registry) image. Best effort.
+
+        A separate-mode verifier may build FROM the agent image, so the trial stops the agent environment with
+        keep_images before verifying; this is the removal that stop skipped.
+        """
+        if self._use_prebuilt:
+            return
+        image = self.built_image_name
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "docker", "image", "rm", image,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr = await process.communicate()
+        except Exception as e:
+            self.logger.warning(f"Failed to remove built image {image}: {e}")
+            return
+        if process.returncode != 0:
+            self.logger.warning(f"Failed to remove built image {image}: {stderr.decode(errors='replace').strip()}")
+
     async def _validate_image_os(self, image_name: str) -> None:
         """Verify the Docker image's OS matches the task's declared OS.
 

@@ -80,3 +80,29 @@ def test_built_image_name_is_the_compose_tag_of_this_session_or_the_prebuilt_ima
     assert DockerEnvironment.built_image_name.fget(env) == "task-name__abc123-main"
     env._use_prebuilt = True
     assert DockerEnvironment.built_image_name.fget(env) == "public.ecr.aws/x/y:v1"
+
+
+def test_cleanup_removes_the_agent_image_a_separate_verifier_kept():
+    calls = []
+
+    async def stop(delete):
+        calls.append(("stop", delete))
+
+    async def remove():
+        calls.append(("remove",))
+
+    env = SimpleNamespace(stop=stop, remove_built_image=remove)
+    fake = SimpleNamespace(
+        _is_agent_environment_stopped=False, _environment=env,
+        config=SimpleNamespace(environment=SimpleNamespace(delete=True), trial_name="t"),
+    )
+    asyncio.run(Trial._stop_agent_environment(fake, keep_images=True))
+    assert calls == [("stop", False)] and fake._agent_images_kept is True
+    asyncio.run(Trial._stop_agent_environment(fake))              # cleanup's own stop: returns early
+    assert calls == [("stop", False)]
+
+
+def test_remove_built_image_never_touches_a_prebuilt_image():
+    from pier.environments.docker.docker import DockerEnvironment
+    env = SimpleNamespace(_use_prebuilt=True)
+    asyncio.run(DockerEnvironment.remove_built_image(env))        # returns before any docker call

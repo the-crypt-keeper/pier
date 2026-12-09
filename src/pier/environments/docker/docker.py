@@ -610,6 +610,17 @@ class DockerEnvironment(BaseEnvironment):
                 "in task.toml to match the image."
             )
 
+    @property
+    def built_image_name(self) -> str:
+        """The image the main service runs: the prebuilt image, or the one compose built for this session.
+
+        docker-compose-build.yaml sets no `image:`, so compose v2 tags the build as <project>-<service>, unique per
+        session; main_image_name (hb__..., Harbor's tag) never exists locally in build mode.
+        """
+        if self._use_prebuilt:
+            return str(self.task_env_config.docker_image)
+        return f"{_sanitize_docker_compose_project_name(self.session_id)}-main"
+
     async def start(self, force_build: bool):
         self._prepare_agent_build_context()
         self._prepare_egress_proxy_compose()
@@ -639,11 +650,7 @@ class DockerEnvironment(BaseEnvironment):
                 )
 
         # Validate image OS after build/pull but before container start.
-        image_to_check = (
-            self.task_env_config.docker_image
-            if self._use_prebuilt
-            else self._env_vars.main_image_name
-        )
+        image_to_check = self.built_image_name
         if image_to_check:
             await self._validate_image_os(image_to_check)
 

@@ -22,7 +22,7 @@ def _fake_trial(tests_dir: Path, image: str | None):
 
     fake = SimpleNamespace(
         _verifier_env_build_context=lambda step_cfg: tests_dir,
-        _environment=SimpleNamespace(_env_vars=SimpleNamespace(main_image_name=image)),
+        _environment=SimpleNamespace(built_image_name=image),
         _verify_in_separate_environment=verify_in,
     )
     return fake, seen
@@ -71,3 +71,12 @@ def test_an_existing_verifier_compose_file_is_never_replaced(tmp_path):
     fake, _ = _fake_trial(tests_dir, "img")
     with pytest.raises(RuntimeError, match="existing verifier Compose"):
         _call(fake)
+
+
+def test_built_image_name_is_the_compose_tag_of_this_session_or_the_prebuilt_image():
+    from pier.environments.docker.docker import DockerEnvironment
+    env = SimpleNamespace(_use_prebuilt=False, session_id="Task-Name__AbC123",
+                          task_env_config=SimpleNamespace(docker_image="public.ecr.aws/x/y:v1"))
+    assert DockerEnvironment.built_image_name.fget(env) == "task-name__abc123-main"
+    env._use_prebuilt = True
+    assert DockerEnvironment.built_image_name.fget(env) == "public.ecr.aws/x/y:v1"

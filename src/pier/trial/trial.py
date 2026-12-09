@@ -415,7 +415,7 @@ class Trial:
         if not needs_image:
             return await self._verify_in_separate_environment(env_config, context, **arguments)
 
-        image = getattr(getattr(self._environment, "_env_vars", None), "main_image_name", None)
+        image = getattr(self._environment, "built_image_name", None)
         if not image:
             raise RuntimeError("This verifier requires the rebuilt Docker task image.")
         if (context / "docker-compose.yaml").exists():

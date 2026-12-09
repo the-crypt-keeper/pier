@@ -575,12 +575,14 @@ class DockerEnvironment(BaseEnvironment):
         """Remove the images this session's compose project built or used: what stop(delete=True) would have removed.
 
         A separate-mode verifier may build FROM the agent image, so the trial stops the agent environment with
-        keep_images before verifying; this is the `down --rmi all` that stop skipped. It covers every service (the task
+        keep_images before verifying; this is the `down --rmi local` that stop skipped. It covers every service (the task
         image and, with filtered egress, the squid sidecar's image), without stop()'s log handling, whose container is
         gone. Best effort.
         """
         try:
-            await self._run_docker_compose_command(["down", "--rmi", "all", "--volumes", "--remove-orphans"])
+            # --rmi local: only images without a custom tag (what compose built); an image named by `image:` (a
+            # prebuilt task image, pulled ahead of the run) stays.
+            await self._run_docker_compose_command(["down", "--rmi", "local", "--volumes", "--remove-orphans"])
         except Exception as e:
             self.logger.warning(f"Failed to remove the session's images: {e}")
 
@@ -716,7 +718,9 @@ class DockerEnvironment(BaseEnvironment):
         elif delete:
             try:
                 await self._run_docker_compose_command(
-                    ["down", "--rmi", "all", "--volumes", "--remove-orphans"]
+                    # --rmi local, not all: `all` also removes an `image:` (prebuilt) image the next trial of the
+                    # same task needs, and sends it back to the registry for it (public.ecr.aws throttles).
+                    ["down", "--rmi", "local", "--volumes", "--remove-orphans"]
                 )
             except Exception as e:
                 self.logger.warning(f"Docker compose down failed: {e}")

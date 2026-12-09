@@ -111,7 +111,7 @@ def test_remove_built_image_runs_the_down_rmi_the_kept_stop_skipped():
 
     env = SimpleNamespace(_run_docker_compose_command=compose, logger=SimpleNamespace(warning=print))
     asyncio.run(DockerEnvironment.remove_built_image(env))
-    assert seen == [["down", "--rmi", "all", "--volumes", "--remove-orphans"]]
+    assert seen == [["down", "--rmi", "local", "--volumes", "--remove-orphans"]]
 
 
 def test_a_committed_compose_that_only_pins_base_image_is_replaced_in_the_copy(tmp_path):

@@ -106,3 +106,26 @@ def test_remove_built_image_never_touches_a_prebuilt_image():
     from pier.environments.docker.docker import DockerEnvironment
     env = SimpleNamespace(_use_prebuilt=True)
     asyncio.run(DockerEnvironment.remove_built_image(env))        # returns before any docker call
+
+
+def test_a_committed_compose_that_only_pins_base_image_is_replaced_in_the_copy(tmp_path):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "Dockerfile").write_text("ARG BASE_IMAGE\nFROM ${BASE_IMAGE}\n")
+    stale = "services:\n  main:\n    build:\n      args:\n        BASE_IMAGE: hb__datacurve-x__agent-9db111e0f51ec78c\n"
+    (tests_dir / "docker-compose.yaml").write_text(stale)
+    fake, seen = _fake_trial(tests_dir, "x__abc-main")
+    assert _call(fake) == "verified"
+    assert seen["compose"] == {"services": {"main": {"build": {"args": {"BASE_IMAGE": "x__abc-main"}}}}}
+    assert (tests_dir / "docker-compose.yaml").read_text() == stale          # the task tree is never edited
+
+
+def test_a_committed_compose_with_anything_more_is_still_refused(tmp_path):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "Dockerfile").write_text("ARG BASE_IMAGE\nFROM ${BASE_IMAGE}\n")
+    (tests_dir / "docker-compose.yaml").write_text(
+        "services:\n  main:\n    build:\n      args:\n        BASE_IMAGE: a\n    environment: {X: 1}\n")
+    fake, _ = _fake_trial(tests_dir, "img")
+    with pytest.raises(RuntimeError, match="existing verifier Compose"):
+        _call(fake)

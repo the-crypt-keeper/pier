@@ -164,6 +164,26 @@ def _relocate_dir_contents(src: Path, dst: Path) -> None:
         shutil.move(str(item), dst / item.name)
 
 
+def _only_sets_base_image(compose_file: Path) -> bool:
+    """A committed verifier compose file whose whole content is services.main.build.args.BASE_IMAGE.
+
+    MaxxBench ships three (abs-stepped-slices, adaptix-name-mapping-aliases, anko-typed-variable-bindings) naming
+    hb__datacurve-<task>__agent-9db111e0f51ec78c, an image of the authors' own Harbor environment; their Dockerfiles say
+    BASE_IMAGE must be the rebuilt task environment, so the handoff's value replaces it. Anything else is refused.
+    """
+    import yaml
+
+    try:
+        data = yaml.safe_load(compose_file.read_text())
+    except yaml.YAMLError:
+        return False
+    try:
+        image = data["services"]["main"]["build"]["args"]["BASE_IMAGE"]
+    except (KeyError, TypeError):
+        return False
+    return data == {"services": {"main": {"build": {"args": {"BASE_IMAGE": image}}}}} and isinstance(image, str)
+
+
 class Trial:
     """
     Runs a trial of a given agent on an environment.
@@ -418,7 +438,8 @@ class Trial:
         image = getattr(self._environment, "built_image_name", None)
         if not image:
             raise RuntimeError("This verifier requires the rebuilt Docker task image.")
-        if (context / "docker-compose.yaml").exists():
+        existing = context / "docker-compose.yaml"
+        if existing.exists() and not _only_sets_base_image(existing):
             raise RuntimeError("Refusing to replace an existing verifier Compose file.")
 
         with tempfile.TemporaryDirectory(prefix="pier-verifier-") as directory:

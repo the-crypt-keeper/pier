@@ -572,25 +572,17 @@ class DockerEnvironment(BaseEnvironment):
             )
 
     async def remove_built_image(self) -> None:
-        """Remove the image compose built for this session; never a prebuilt (registry) image. Best effort.
+        """Remove the images this session's compose project built or used: what stop(delete=True) would have removed.
 
         A separate-mode verifier may build FROM the agent image, so the trial stops the agent environment with
-        keep_images before verifying; this is the removal that stop skipped.
+        keep_images before verifying; this is the `down --rmi all` that stop skipped. It covers every service (the task
+        image and, with filtered egress, the squid sidecar's image), without stop()'s log handling, whose container is
+        gone. Best effort.
         """
-        if self._use_prebuilt:
-            return
-        image = self.built_image_name
         try:
-            process = await asyncio.create_subprocess_exec(
-                "docker", "image", "rm", image,
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            )
-            _, stderr = await process.communicate()
+            await self._run_docker_compose_command(["down", "--rmi", "all", "--volumes", "--remove-orphans"])
         except Exception as e:
-            self.logger.warning(f"Failed to remove built image {image}: {e}")
-            return
-        if process.returncode != 0:
-            self.logger.warning(f"Failed to remove built image {image}: {stderr.decode(errors='replace').strip()}")
+            self.logger.warning(f"Failed to remove the session's images: {e}")
 
     async def _validate_image_os(self, image_name: str) -> None:
         """Verify the Docker image's OS matches the task's declared OS.

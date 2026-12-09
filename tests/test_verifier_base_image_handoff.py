@@ -102,10 +102,16 @@ def test_cleanup_removes_the_agent_image_a_separate_verifier_kept():
     assert calls == [("stop", False)]
 
 
-def test_remove_built_image_never_touches_a_prebuilt_image():
+def test_remove_built_image_runs_the_down_rmi_the_kept_stop_skipped():
     from pier.environments.docker.docker import DockerEnvironment
-    env = SimpleNamespace(_use_prebuilt=True)
-    asyncio.run(DockerEnvironment.remove_built_image(env))        # returns before any docker call
+    seen = []
+
+    async def compose(cmd, check=True, timeout_sec=None):
+        seen.append(cmd)
+
+    env = SimpleNamespace(_run_docker_compose_command=compose, logger=SimpleNamespace(warning=print))
+    asyncio.run(DockerEnvironment.remove_built_image(env))
+    assert seen == [["down", "--rmi", "all", "--volumes", "--remove-orphans"]]
 
 
 def test_a_committed_compose_that_only_pins_base_image_is_replaced_in_the_copy(tmp_path):
